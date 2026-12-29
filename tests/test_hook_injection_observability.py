@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import argparse
 import io
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 import pytest
@@ -36,6 +38,97 @@ def _make_service(tmp_path, monkeypatch):
          patch.dict("os.environ", {"VECTR_DB_DIR": str(tmp_path / "db")}):
         svc = _RealVectrService(workspace_root=str(tmp_path), memory_only=True)
     return svc
+
+
+@pytest.fixture
+def cold_service(client, tmp_path, monkeypatch):
+    svc = _make_service(tmp_path, monkeypatch)
+    client.app.state.service = svc
+    # Drive readiness explicitly rather than racing a real model download.
+    svc._embedder_ready.clear()
+    svc._fully_ready.clear()
+    try:
+        yield svc
+    finally:
+        svc.shutdown()
+
+
+class TestFirstPrompt:
+    prompt = {"hook_event": "UserPromptSubmit", "query": "Use the staging database"}
+
+    def test_matching_note_on_first_prompt(self, client, cold_service):
+        svc = cold_service
+        svc.remember(self.prompt["query"])
+        original_recall = svc.recall
+
+        def recall_when_ready(**kwargs):
+            assert svc.embedder_ready and not svc.fully_ready
+            return original_recall(**kwargs)
+
+        def ready_during_wait(timeout):
+            svc._embedder_ready.set()
+            return True
+
+        with patch.object(svc._embedder_ready, "wait", side_effect=ready_during_wait), \
+             patch.object(svc, "recall", side_effect=recall_when_ready) as recall:
+            response = client.post("/v1/recall", json=self.prompt)
+        assert response.status_code == 200
+        assert self.prompt["query"] in response.json()["notes"]
+        recall.assert_called_once()
+
+    def test_timeout_falls_through_to_one_recall(self, client, cold_service):
+        svc = cold_service
+        svc.remember("unrelated note")
+        with patch.object(svc._embedder_ready, "wait", return_value=False) as wait, \
+             patch.object(svc, "recall", wraps=svc.recall) as recall:
+            response = client.post("/v1/recall", json=self.prompt)
+        wait.assert_called_once_with(3.0)
+        recall.assert_called_once()
+        assert response.status_code == 200
+        assert response.json()["notes"] == ""
+
+    def test_timeout_is_not_repeated_per_session(self, client, cold_service):
+        svc = cold_service
+        svc.remember("unrelated note")
+        with patch.object(svc._embedder_ready, "wait", return_value=False) as wait:
+            for session in ("first", "second"):
+                response = client.post("/v1/recall", json={**self.prompt, "session_id": session})
+                assert response.status_code == 200
+        wait.assert_called_once()
+
+    def test_empty_workspace_and_file_hook_preserve_wait(self, client, cold_service):
+        svc = cold_service
+        with patch.object(svc._embedder_ready, "wait", return_value=False) as wait:
+            assert client.post("/v1/recall", json=self.prompt).status_code == 200
+            svc.remember("unrelated note")
+            file_hook = {"hook_event": "PreToolUse", "file_path": "main.py"}
+            assert client.post("/v1/recall", json=file_hook).status_code == 200
+            assert client.post("/v1/recall", json={"query": "manual"}).status_code == 200
+            wait.assert_not_called()
+            assert client.post("/v1/recall", json=self.prompt).status_code == 200
+            wait.assert_called_once()
+
+    def test_other_prompts_can_recall_while_first_is_waiting(self, client, cold_service):
+        svc = cold_service
+        svc.remember("unrelated note")
+        started = threading.Event()
+        release = threading.Event()
+
+        def wait(timeout):
+            started.set()
+            return release.wait(timeout)
+
+        with patch.object(svc._embedder_ready, "wait", side_effect=wait) as waiting, \
+             ThreadPoolExecutor(max_workers=1) as pool:
+            first = pool.submit(client.post, "/v1/recall", json=self.prompt)
+            try:
+                assert started.wait(5)
+                assert client.post("/v1/recall", json=self.prompt).status_code == 200
+                assert not first.done()
+                waiting.assert_called_once()
+            finally:
+                release.set()
+            assert first.result().status_code == 200
 
 
 # ---------------------------------------------------------------------------

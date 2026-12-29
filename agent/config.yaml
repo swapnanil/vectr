@@ -1954,6 +1954,11 @@ watcher:
   max_rss_mb: 0
 
 hooks:
+  # Give the first UserPromptSubmit with saved notes a chance to use the
+  # embedding model. Wait at most once per daemon start, never on file hooks.
+  # Set to 0 to always recall immediately.
+  prompt_embedder_wait_seconds: 3.0
+
   # UPG-HOOK-INJECT-OBSERVABILITY: when true, every hook-driven recall that
   # actually injects notes (SessionStart/UserPromptSubmit/PreToolUse) appends
   # one line to ~/.vectr/logs/<workspace-hash>.hooks.log — timestamp, hook

@@ -1,6 +1,7 @@
 """FastAPI route handlers: REST API + MCP protocol endpoints."""
 from __future__ import annotations
 
+import asyncio
 import time
 import uuid
 
@@ -463,6 +464,16 @@ async def recall(body: RecallRequest, request: Request) -> RecallResponse:
     if getattr(svc, "search_only", False):
         from app.service import _SEARCH_ONLY_MSG
         raise HTTPException(status_code=503, detail={"error": "search_only_mode", "detail": _SEARCH_ONLY_MSG})
+    if body.hook_event == "UserPromptSubmit" and body.query and not svc.embedder_ready:
+        timeout = config.HOOKS_PROMPT_EMBEDDER_WAIT_SECONDS
+        if timeout > 0:
+            # Keep the event loop and the shared Chroma worker free. Bound the
+            # whole check, including the note count, and fall through on timeout.
+            try:
+                async with asyncio.timeout(timeout):
+                    await run_in_threadpool(svc.wait_for_prompt_embedder, timeout)
+            except TimeoutError:
+                pass
     notes_text = await dispatch_chroma_async(
         svc,
         svc.recall,

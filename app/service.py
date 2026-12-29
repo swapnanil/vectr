@@ -499,6 +499,8 @@ class VectrService:
         # (defer_search_init=False) path, so existing callers never observe
         # a not-ready state.
         self._embedder_ready = threading.Event()
+        self._prompt_wait_lock = threading.Lock()
+        self._prompt_wait_used = False
         self._fully_ready = threading.Event()
         # UPG-SHUTDOWN-INIT-RACE: set by shutdown(). Phase 2 runs on a
         # background thread for deferred callers, so shutdown can arrive
@@ -735,6 +737,16 @@ class VectrService:
         query-content-based. Always True immediately once a
         `defer_search_init=False` (the default) construction returns."""
         return self._embedder_ready.is_set()
+
+    def wait_for_prompt_embedder(self, timeout: float) -> None:
+        """Give one cold prompt a chance to use semantic recall per daemon."""
+        with self._prompt_wait_lock:
+            if self._prompt_wait_used or self.embedder_ready or not self.count_notes():
+                return
+            self._prompt_wait_used = True
+        # Release the lock before waiting: other prompts must not queue behind
+        # a slow model download, even when they belong to another session.
+        self._embedder_ready.wait(timeout)
 
     def start_background_index(self) -> None:
         """Kick off workspace indexing in a background thread.

@@ -382,6 +382,10 @@ HOOKS_LOG_CHARS_PER_TOKEN : int
     Divisor for the approximate token count written to the optional hook
     injection log above (UPG-HOOK-INJECT-OBSERVABILITY).
 
+HOOKS_PROMPT_EMBEDDER_WAIT_SECONDS : float
+    Maximum wait for the embedder on the first prompt with stored notes.
+    Zero disables the wait. File hooks and explicit recall never wait.
+
 HOOKS_MIN_SIMILARITY : float
     Per-turn UserPromptSubmit recall relevance floor (UPG-9.5). Raised from
     0.35 to 0.72 (measured 2026-07-15): at 0.35 the
@@ -1075,6 +1079,7 @@ _hooks_cfg: dict[str, Any] = _cfg["hooks"]
 HOOKS_LOG_INJECTIONS: bool = bool(_hooks_cfg["log_injections"])
 HOOKS_LOG_CHARS_PER_TOKEN: int = int(_hooks_cfg["log_chars_per_token"])
 HOOKS_MIN_SIMILARITY: float = float(_hooks_cfg["min_similarity"])
+HOOKS_PROMPT_EMBEDDER_WAIT_SECONDS: float = float(_hooks_cfg["prompt_embedder_wait_seconds"])
 
 
 def validate_session_start_max_chars(value: int, prefix_chars: int) -> int:
