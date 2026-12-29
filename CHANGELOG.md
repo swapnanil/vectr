@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.12.3 - 2026-12-30
+
+One fix, from an outside contributor: liufei53434-ai (#10).
+
+### Working memory
+
+- The first prompt after a start gets its notes. Prompt-time delivery needs the
+  embedding model, which was still loading when the first prompt arrived, so
+  that prompt got no notes. The first prompt with stored notes now waits for
+  the model, for at most 3 seconds and once per daemon start. On an Apple
+  silicon Mac with the model already downloaded, in three cold starts each,
+  1.12.2 delivered nothing on the first prompt and this version delivered the
+  matching note after about 1.8 seconds. If the time runs out, the prompt goes
+  ahead as before. File hooks, session start and explicit recall never wait.
+  `hooks.prompt_embedder_wait_seconds` sets the limit, and 0 turns the wait off
+  (#6).
+
 ## 1.12.2 - 2026-12-29
 
 Two fixes to notes delivered around a file edit, and two from outside

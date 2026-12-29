@@ -25,7 +25,7 @@ vectr init --hooks        # turn on automatic delivery
 No API key, no account, no LLM calls. Your code and notes stay on your machine.
 
 [![CI](https://github.com/swapnanil/vectr/actions/workflows/ci.yml/badge.svg)](https://github.com/swapnanil/vectr/actions/workflows/ci.yml)
-[![Version 1.12.2](https://img.shields.io/badge/version-1.12.2-blue.svg)](CHANGELOG.md)
+[![Version 1.12.3](https://img.shields.io/badge/version-1.12.3-blue.svg)](CHANGELOG.md)
 [![PyPI](https://img.shields.io/pypi/v/vectr.svg)](https://pypi.org/project/vectr/)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -445,4 +445,4 @@ If Vectr saves you a re-explanation, a star helps other people find it.
 
 Swapnanil Saha · [swapnanilsaha.com](https://swapnanilsaha.com)
 
-Version 1.12.2 · Last updated 2026-12-29 · [CHANGELOG](CHANGELOG.md)
+Version 1.12.3 · Last updated 2026-12-30 · [CHANGELOG](CHANGELOG.md)
